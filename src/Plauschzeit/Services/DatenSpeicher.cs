@@ -50,6 +50,12 @@ public class DatenSpeicher(IJSRuntime js)
         Geaendert?.Invoke();
     }
 
+    public async Task AllesLoeschenAsync()
+    {
+        Daten = new AppDaten();
+        await SpeichernAsync();
+    }
+
     public Rennen? FindeRennen(Guid id) => Daten.Rennen.FirstOrDefault(r => r.Id == id);
 
     public Dictionary<int, Fahrer> FahrerNachNr() =>

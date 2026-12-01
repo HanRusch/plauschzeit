@@ -18,6 +18,13 @@ else
     </nav>
 
     <section class="karte">
+        <p class="klein" style="margin-top:0">Das Rennen startet automatisch zur eingestellten Zeit (aktuell
+            <strong>@r.Datum.ToString("dd.MM.") @r.ErsteStartzeit.ToString("HH:mm:ss")</strong>).
+            Spontan starten:</p>
+        <button class="btn primaer" @onclick="StartInEinerMinute">⏱ Start in 1 Minute</button>
+    </section>
+
+    <section class="karte">
         <h2>Einstellungen</h2>
         <div class="formular">
             <label>Name <input @bind="r.Name" @bind:after="Speicher.SpeichernAsync" /></label>
@@ -216,6 +223,31 @@ else
         if (r is null) return;
         var name = $"rennen-{r.Datum:yyyy-MM-dd}.json";
         await JS.InvokeVoidAsync("pz.teilenOderDownload", name, Speicher.ExportiereRennen(r), "application/json");
+    }
+
+    private async Task StartInEinerMinute()
+    {
+        if (r is null) return;
+        if (r.Starter.Count == 0)
+        {
+            fehler = "Zuerst Fahrer in die Startliste aufnehmen.";
+            return;
+        }
+        if (r.Zieleinlaeufe.Count > 0 &&
+            !await JS.InvokeAsync<bool>("confirm", "Es gibt schon Zieleinläufe. Trotzdem neu starten? Die Zieleinläufe werden gelöscht."))
+            return;
+
+        // Nächste volle Minute, die mindestens 45 Sekunden entfernt ist
+        var jetzt = DateTime.Now;
+        var start = new DateTime(jetzt.Year, jetzt.Month, jetzt.Day, jetzt.Hour, jetzt.Minute, 0).AddMinutes(1);
+        if ((start - jetzt).TotalSeconds < 45) start = start.AddMinutes(1);
+
+        r.Datum = DateOnly.FromDateTime(start);
+        r.ErsteStartzeit = TimeOnly.FromDateTime(start);
+        r.Zieleinlaeufe.Clear();
+        foreach (var s in r.Starter) s.StartzeitKorrigiert = null;
+        await Speicher.SpeichernAsync();
+        Nav.NavigateTo($"rennen/{r.Id}/start");
     }
 
     private async Task RennenLoeschen()

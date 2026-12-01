@@ -13,17 +13,30 @@ else
 
     <div class="uhr klein-uhr">@jetzt.ToString("HH:mm:ss")</div>
 
-    <div class="reihe">
-        <input type="number" inputmode="numeric" placeholder="Nr (optional)" @bind="vorNr" @bind:event="oninput" class="nr gross-input" />
-        <span class="klein">Nr vorher eintippen oder nachher zuordnen</span>
-    </div>
+    @{ var unterwegs = Unterwegs(); }
+    @if (unterwegs.Count > 0)
+    {
+        <p class="klein">Fahrer kommt ins Ziel → auf seine Nummer tippen:</p>
+        <div class="fahrerknoepfe">
+            @foreach (var nr in unterwegs)
+            {
+                <button class="fahrerknopf @(ImZiel(nr) ? "erledigt" : "")" disabled="@ImZiel(nr)"
+                        @onpointerdown="() => Erfassen(nr)" @onpointerdown:preventDefault>
+                    <strong>@nr</strong>
+                    <span>@NameVon(nr)</span>
+                </button>
+            }
+        </div>
+    }
+    else
+    {
+        <p class="klein">@(r.Starter.Count == 0 ? "Die Startliste ist leer." : "Im Moment ist niemand unterwegs. Sobald ein Fahrer gestartet ist, erscheint hier seine Nummer.")</p>
+    }
 
-    <button class="zielknopf" @onpointerdown="Erfassen" @onpointerdown:preventDefault>
+    <button class="zielknopf @(unterwegs.Count > 0 ? "klein" : "")" @onpointerdown="() => Erfassen(null)" @onpointerdown:preventDefault>
         ZIEL
-        <span>@(vorNr.HasValue ? $"Nr {vorNr} · {NameVon(vorNr.Value)}" : "Zeit erfassen")</span>
+        <span>Nur Zeit nehmen – Nummer danach zuordnen</span>
     </button>
-
-    <p class="klein">Unterwegs: @UnterwegsText()</p>
 
     <h2>Zieleinläufe (@r.Zieleinlaeufe.Count)</h2>
     <ul class="einlaeufe">
@@ -50,7 +63,6 @@ else
 
     private Rennen? r;
     private Dictionary<int, Fahrer> fahrer = new();
-    private int? vorNr;
     private DateTime jetzt = DateTime.Now;
     private Timer? timer;
 
@@ -69,13 +81,13 @@ else
         }
     }
 
-    private async Task Erfassen()
+    private async Task Erfassen(int? nr)
     {
         // Zeit sofort nehmen, bevor irgendetwas anderes passiert
         var zeit = DateTime.Now;
         if (r is null) return;
-        r.Zieleinlaeufe.Add(new Zieleinlauf { Zeit = zeit, Nr = vorNr });
-        vorNr = null;
+        if (nr.HasValue && r.Zieleinlaeufe.Any(z => z.Nr == nr)) return; // schon im Ziel (Doppeltipp)
+        r.Zieleinlaeufe.Add(new Zieleinlauf { Zeit = zeit, Nr = nr });
         await JS.InvokeVoidAsync("pz.vibrieren", 80);
         await Speicher.SpeichernAsync();
     }
@@ -117,17 +129,25 @@ else
         return null;
     }
 
-    private string UnterwegsText()
+    /// <summary>Gestartete Fahrer ohne Zieleinlauf, in Startreihenfolge.
+    /// Wer gerade erst angekommen ist, bleibt noch 3 Sekunden (als erledigt) stehen,
+    /// damit die Knöpfe bei schnellem Tippen nicht verrutschen.</summary>
+    private List<int> Unterwegs()
     {
-        if (r is null) return "";
-        var imZiel = r.Zieleinlaeufe.Where(z => z.Nr.HasValue).Select(z => z.Nr!.Value).ToHashSet();
-        var unterwegs = r.Starter
+        if (r is null) return new();
+        var zielzeit = r.Zieleinlaeufe.Where(z => z.Nr.HasValue)
+            .GroupBy(z => z.Nr!.Value)
+            .ToDictionary(g => g.Key, g => g.Min(z => z.Zeit));
+        return r.Starter
             .Select((s, i) => (s, start: Zeitberechnung.StartzeitAlsDatum(r, i)))
-            .Where(x => !x.s.NichtGestartet && x.start <= jetzt && !imZiel.Contains(x.s.Nr))
-            .Select(x => x.s.Nr.ToString())
+            .Where(x => !x.s.NichtGestartet && x.start <= jetzt)
+            .Where(x => !zielzeit.TryGetValue(x.s.Nr, out var z) || (jetzt - z).TotalSeconds < 3)
+            .OrderBy(x => x.start)
+            .Select(x => x.s.Nr)
             .ToList();
-        return unterwegs.Count == 0 ? "niemand" : string.Join(", ", unterwegs);
     }
+
+    private bool ImZiel(int nr) => r?.Zieleinlaeufe.Any(z => z.Nr == nr) ?? false;
 
     public void Dispose()
     {

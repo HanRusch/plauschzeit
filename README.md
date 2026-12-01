@@ -8,7 +8,7 @@ Zeitmessung fürs Plauschzeitfahren als Blazor-WebAssembly-PWA. Läuft im Browse
 2. **Neues Rennen** erfassen: Datum, Strecke, Startart (Einzelstart mit 30/60/90/120 s Abstand, Massenstart oder Handicap), erste Startzeit, Startliste.
 3. Mit **Rennen teilen** die Datei aufs Start- und aufs Ziel-Natel schicken und dort einlesen.
 4. **Start-Natel:** zeigt die Uhr, einen Countdown mit Piepton und den nächsten Fahrer. Verschobene oder ausgefallene Starts werden hier erfasst und mit «Korrekturen teilen» ans Ziel geschickt.
-5. **Ziel-Natel:** Beim Zieleinlauf auf den grossen ZIEL-Knopf tippen. Die Startnummer gibt man vorher ein oder ordnet sie danach zu.
+5. **Ziel-Natel:** Alle Fahrer, die unterwegs sind, erscheinen als Nummern-Knöpfe. Kommt einer ins Ziel, tippt man auf seine Nummer. Wenn mehrere gleichzeitig kommen, nimmt man mit «ZIEL» nur die Zeit und ordnet die Nummer danach zu.
 6. **Resultate:** Die Rangliste entsteht sofort. Export als CSV oder als Text zum Teilen.
 
 Die Startzeiten werden aus der Startliste berechnet. Deshalb reicht ein Natel im Ziel, solange nach Plan gestartet wird. Die Uhrzeit kommt von der Systemuhr des Natels, die über das Netz synchronisiert wird. Die Fahrzeit wird auf ganze Sekunden abgerundet. Bei Handicap wird nach Zieleinlauf rangiert.

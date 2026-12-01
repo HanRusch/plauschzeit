@@ -116,6 +116,8 @@ input.suche { width: 100%; margin-bottom: 8px; }
     text-decoration: none;
     color: var(--text);
 }
+.liste .mit-knopf { display: flex; gap: 8px; align-items: stretch; margin-bottom: 8px; }
+.liste .mit-knopf .eintrag { flex: 1; margin-bottom: 0; }
 .liste .eintrag span { font-size: .85rem; color: var(--grau); }
 
 .tabelle { width: 100%; border-collapse: collapse; background: white; font-size: .9rem; }
@@ -196,6 +198,37 @@ input.suche { width: 100%; margin-bottom: 8px; }
     -webkit-user-select: none;
     cursor: pointer;
 }
+.zielknopf.klein { height: auto; min-height: 0; padding: 14px; font-size: 1.4rem; background: #4b5563; }
+.zielknopf.klein:active { background: #1f2937; }
+
+.fahrerknoepfe {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 8px;
+    margin: 8px 0;
+}
+.fahrerknopf {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 84px;
+    padding: 8px 4px;
+    border: none;
+    border-radius: 14px;
+    background: var(--rot);
+    color: white;
+    font: inherit;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+}
+.fahrerknopf strong { font-size: 1.8rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.fahrerknopf span { font-size: .75rem; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.fahrerknopf:active { background: var(--rot-dunkel); }
+.fahrerknopf.erledigt { background: var(--gruen); opacity: .6; }
+
 .zielknopf:active { background: var(--rot-dunkel); transform: scale(.99); }
 .zielknopf span { font-size: 1rem; font-weight: 500; letter-spacing: 0; opacity: .9; }
 

@@ -16,11 +16,12 @@ else
     <ul class="liste">
         @foreach (var r in Speicher.Daten.Rennen.OrderByDescending(r => r.Datum).ThenByDescending(r => r.ErsteStartzeit))
         {
-            <li>
+            <li class="mit-knopf">
                 <a href="rennen/@r.Id" class="eintrag">
                     <strong>@r.Datum.ToString("dd.MM.yyyy") · @r.Name</strong>
-                    <span>@r.Strecke · @StartartText(r.Startart) · @r.Starter.Count Starter · @r.Zieleinlaeufe.Count(z => z.Nr.HasValue) im Ziel</span>
+                    <span>@string.Join(" · ", new[] { r.Strecke, StartartText(r.Startart), $"{r.Starter.Count} Starter", $"{r.Zieleinlaeufe.Count(z => z.Nr.HasValue)} im Ziel" }.Where(t => !string.IsNullOrWhiteSpace(t)))</span>
                 </a>
+                <button class="btn klein gefahr" title="Rennen löschen" @onclick="() => RennenLoeschen(r)">🗑</button>
             </li>
         }
     </ul>
@@ -40,6 +41,12 @@ else
         Sicherung einlesen
         <InputFile OnChange="AllesImportieren" accept=".json,application/json" class="versteckt" />
     </label>
+</section>
+
+<section class="karte">
+    <h2>App zurücksetzen</h2>
+    <p class="klein">Löscht alle Rennen und Fahrer auf diesem Gerät. Vorher sichern, falls du etwas behalten willst.</p>
+    <button class="btn gefahr" @onclick="Zuruecksetzen">Alle Daten löschen</button>
 </section>
 
 @if (meldung is not null)
@@ -64,6 +71,21 @@ else
         Speicher.Daten.Rennen.Add(r);
         await Speicher.SpeichernAsync();
         Nav.NavigateTo($"rennen/{r.Id}");
+    }
+
+    private async Task RennenLoeschen(Rennen r)
+    {
+        var text = $"Rennen vom {r.Datum:dd.MM.yyyy} mit {r.Zieleinlaeufe.Count} Zieleinläufen löschen?";
+        if (!await JS.InvokeAsync<bool>("confirm", text)) return;
+        Speicher.Daten.Rennen.Remove(r);
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task Zuruecksetzen()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Wirklich ALLE Rennen und Fahrer auf diesem Gerät löschen? Das kann nicht rückgängig gemacht werden.")) return;
+        await Speicher.AllesLoeschenAsync();
+        meldung = "Alle Daten gelöscht.";
     }
 
     private async Task AllesExportieren()
