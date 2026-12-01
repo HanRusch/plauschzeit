@@ -13,7 +13,7 @@ else
 
     <div class="uhr klein-uhr">@jetzt.ToString("HH:mm:ss")</div>
 
-    @{ var unterwegs = Unterwegs(); }
+    var unterwegs = Unterwegs();
     @if (unterwegs.Count > 0)
     {
         <p class="klein">Fahrer kommt ins Ziel → auf seine Nummer tippen:</p>
