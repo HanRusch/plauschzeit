@@ -94,7 +94,14 @@ public class DatenSpeicher(IJSRuntime js)
         }
         foreach (var r in paket.Rennen)
         {
-            Daten.Rennen.RemoveAll(x => x.Id == r.Id);
+            // Zieleinläufe, die nur auf diesem Gerät erfasst wurden, nicht verlieren
+            var bisher = Daten.Rennen.FirstOrDefault(x => x.Id == r.Id);
+            if (bisher is not null)
+            {
+                var ids = r.Zieleinlaeufe.Select(z => z.Id).ToHashSet();
+                r.Zieleinlaeufe.AddRange(bisher.Zieleinlaeufe.Where(z => !ids.Contains(z.Id)));
+                Daten.Rennen.Remove(bisher);
+            }
             Daten.Rennen.Add(r);
         }
         await SpeichernAsync();

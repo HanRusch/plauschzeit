@@ -10,22 +10,11 @@
 else
 {
     <h1>@r.Name</h1>
+    <p class="klein">@r.Datum.ToString("dd.MM.yyyy") · erster Start <strong>@r.ErsteStartzeit.ToString("HH:mm:ss")</strong> · @r.Starter.Count Fahrer</p>
 
-    <nav class="aktionen">
-        <a class="btn gross" href="rennen/@r.Id/start">🚦 Start</a>
-        <a class="btn gross primaer" href="rennen/@r.Id/ziel">🏁 Ziel</a>
-        <a class="btn gross" href="rennen/@r.Id/resultate">🏆 Resultate</a>
-    </nav>
-
+    <div class="schritt"><span class="schrittnr">1</span><h2>Rennen einrichten</h2></div>
     <section class="karte">
-        <p class="klein" style="margin-top:0">Das Rennen startet automatisch zur eingestellten Zeit (aktuell
-            <strong>@r.Datum.ToString("dd.MM.") @r.ErsteStartzeit.ToString("HH:mm:ss")</strong>).
-            Spontan starten:</p>
-        <button class="btn primaer" @onclick="StartInEinerMinute">⏱ Start in 1 Minute</button>
-    </section>
-
-    <section class="karte">
-        <h2>Einstellungen</h2>
+        <h3>Einstellungen</h3>
         <div class="formular">
             <label>Name <input @bind="r.Name" @bind:after="Speicher.SpeichernAsync" /></label>
             <label>Datum <input type="date" @bind="r.Datum" @bind:after="Speicher.SpeichernAsync" /></label>
@@ -52,14 +41,16 @@ else
                 </label>
             }
         </div>
+        <div class="reihe">
+            <button class="btn klein" @onclick="StartInEinerMinute">⏱ Erster Start in 1 Minute</button>
+            <span class="klein">Das Rennen läuft automatisch ab dieser Zeit – es gibt keinen Startknopf.</span>
+        </div>
         @if (r.Startart == Startart.Handicap)
         {
             <p class="klein">Handicap: Pro Fahrer den Startversatz nach der Startzeit eintragen (z. B. <code>2:30</code>). Der Langsamste hat 0:00.</p>
         }
-    </section>
 
-    <section class="karte">
-        <h2>Startliste (@r.Starter.Count)</h2>
+        <h3>Startliste (@r.Starter.Count)</h3>
 
         <div class="reihe">
             <input type="number" inputmode="numeric" placeholder="Nr" @bind="neueNr" @onkeyup="NrTaste" class="nr" />
@@ -125,11 +116,28 @@ else
         }
     </section>
 
+    <div class="schritt"><span class="schrittnr">2</span><h2>Aufs zweite Natel übertragen</h2></div>
     <section class="karte">
-        <h2>Auf anderes Natel übertragen</h2>
-        <p class="klein">Teilt das Rennen mit Startliste als Datei (z. B. per WhatsApp). Auf dem anderen Natel unter «Rennen» → «Rennen von anderem Gerät übernehmen» einlesen.</p>
-        <button class="btn" @onclick="Teilen">Rennen teilen</button>
+        <p class="klein" style="margin-top:0">Beide Natels brauchen dasselbe Rennen. «Rennen teilen» schickt es als Datei (z. B. per WhatsApp).
+            Auf dem anderen Natel: <em>Rennen → Rennen von anderem Gerät übernehmen</em>.
+            Nach jeder Änderung an Startzeit oder Startliste nochmals teilen.</p>
+        <button class="btn primaer" @onclick="Teilen">📤 Rennen teilen</button>
     </section>
+
+    <div class="schritt"><span class="schrittnr">3</span><h2>Wo stehst du?</h2></div>
+    <div class="rollen">
+        <a class="rolle" href="rennen/@r.Id/start">
+            <span class="symbol">🚦</span>
+            <strong>Am Start</strong>
+            <span>Countdown und nächster Fahrer</span>
+        </a>
+        <a class="rolle" href="rennen/@r.Id/ziel">
+            <span class="symbol">🏁</span>
+            <strong>Im Ziel</strong>
+            <span>Zieleinläufe erfassen</span>
+        </a>
+    </div>
+    <p><a class="btn" href="rennen/@r.Id/resultate">🏆 Resultate anzeigen</a></p>
 
     <section class="karte">
         <button class="btn gefahr" @onclick="RennenLoeschen">Rennen löschen</button>
@@ -247,7 +255,7 @@ else
         r.Zieleinlaeufe.Clear();
         foreach (var s in r.Starter) s.StartzeitKorrigiert = null;
         await Speicher.SpeichernAsync();
-        Nav.NavigateTo($"rennen/{r.Id}/start");
+        fehler = $"Erster Start auf {r.ErsteStartzeit:HH:mm:ss} gesetzt. Jetzt das Rennen teilen (Schritt 2), damit das zweite Natel dieselbe Zeit hat.";
     }
 
     private async Task RennenLoeschen()

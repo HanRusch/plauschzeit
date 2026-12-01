@@ -100,7 +100,44 @@ input.suche { width: 100%; margin-bottom: 8px; }
 
 .karte h2 { margin-top: 4px; }
 
-.formular { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+h3 { font-size: 1rem; margin: 16px 0 8px; }
+.karte h3:first-child { margin-top: 4px; }
+
+.schritt { display: flex; align-items: center; gap: 10px; margin: 24px 0 -4px; }
+.schritt h2 { margin: 0; }
+.schrittnr {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--rot);
+    color: white;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.rollen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+.rolle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 20px 12px;
+    background: white;
+    border: 2px solid var(--linie);
+    border-radius: 16px;
+    text-decoration: none;
+    color: var(--text);
+    text-align: center;
+}
+.rolle:hover, .rolle:active { border-color: var(--rot); }
+.rolle .symbol { font-size: 2.4rem; }
+.rolle strong { font-size: 1.2rem; }
+.rolle span:last-child { font-size: .8rem; color: var(--grau); }
+
+.formular {display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .formular label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--grau); }
 
 .liste { list-style: none; padding: 0; margin: 16px 0; }
@@ -227,6 +264,7 @@ input.suche { width: 100%; margin-bottom: 8px; }
 .fahrerknopf strong { font-size: 1.8rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .fahrerknopf span { font-size: .75rem; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .fahrerknopf:active { background: var(--rot-dunkel); }
+.fahrerknopf.wartet { background: #d1d5db; color: #374151; cursor: default; }
 .fahrerknopf.erledigt { background: var(--gruen); opacity: .6; }
 
 .zielknopf:active { background: var(--rot-dunkel); transform: scale(.99); }

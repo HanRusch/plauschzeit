@@ -13,27 +13,30 @@ else
 
     <div class="uhr klein-uhr">@jetzt.ToString("HH:mm:ss")</div>
 
-    var unterwegs = Unterwegs();
-    @if (unterwegs.Count > 0)
+    var kandidaten = Kandidaten();
+    @if (kandidaten.Count > 0)
     {
-        <p class="klein">Fahrer kommt ins Ziel → auf seine Nummer tippen:</p>
+        <p class="klein">Fahrer kommt ins Ziel → auf seine Nummer tippen. Grau = noch nicht gestartet.</p>
         <div class="fahrerknoepfe">
-            @foreach (var nr in unterwegs)
+            @foreach (var (nr, start) in kandidaten)
             {
-                <button class="fahrerknopf @(ImZiel(nr) ? "erledigt" : "")" disabled="@ImZiel(nr)"
+                var gestartet = start <= jetzt;
+                var fertig = ImZiel(nr);
+                <button class="fahrerknopf @(fertig ? "erledigt" : !gestartet ? "wartet" : "")" disabled="@(fertig || !gestartet)"
                         @onpointerdown="() => Erfassen(nr)" @onpointerdown:preventDefault>
                     <strong>@nr</strong>
                     <span>@NameVon(nr)</span>
+                    @if (!gestartet) { <span>Start @start.ToString("HH:mm:ss")</span> }
                 </button>
             }
         </div>
     }
     else
     {
-        <p class="klein">@(r.Starter.Count == 0 ? "Die Startliste ist leer." : "Im Moment ist niemand unterwegs. Sobald ein Fahrer gestartet ist, erscheint hier seine Nummer.")</p>
+        <p class="klein">@(r.Starter.Count == 0 ? "Die Startliste ist leer." : "Alle Fahrer sind im Ziel.")</p>
     }
 
-    <button class="zielknopf @(unterwegs.Count > 0 ? "klein" : "")" @onpointerdown="() => Erfassen(null)" @onpointerdown:preventDefault>
+    <button class="zielknopf klein" @onpointerdown="() => Erfassen(null)" @onpointerdown:preventDefault>
         ZIEL
         <span>Nur Zeit nehmen – Nummer danach zuordnen</span>
     </button>
@@ -129,10 +132,10 @@ else
         return null;
     }
 
-    /// <summary>Gestartete Fahrer ohne Zieleinlauf, in Startreihenfolge.
+    /// <summary>Alle Fahrer ohne Zieleinlauf, in Startreihenfolge (auch noch nicht gestartete).
     /// Wer gerade erst angekommen ist, bleibt noch 3 Sekunden (als erledigt) stehen,
     /// damit die Knöpfe bei schnellem Tippen nicht verrutschen.</summary>
-    private List<int> Unterwegs()
+    private List<(int Nr, DateTime Start)> Kandidaten()
     {
         if (r is null) return new();
         var zielzeit = r.Zieleinlaeufe.Where(z => z.Nr.HasValue)
@@ -140,10 +143,10 @@ else
             .ToDictionary(g => g.Key, g => g.Min(z => z.Zeit));
         return r.Starter
             .Select((s, i) => (s, start: Zeitberechnung.StartzeitAlsDatum(r, i)))
-            .Where(x => !x.s.NichtGestartet && x.start <= jetzt)
+            .Where(x => !x.s.NichtGestartet)
             .Where(x => !zielzeit.TryGetValue(x.s.Nr, out var z) || (jetzt - z).TotalSeconds < 3)
             .OrderBy(x => x.start)
-            .Select(x => x.s.Nr)
+            .Select(x => (x.s.Nr, x.start))
             .ToList();
     }
 
