@@ -10,8 +10,13 @@ else
 {
     <p class="zurueck"><a href="rennen/@r.Id">← @r.Name</a> · <a href="rennen/@r.Id/ziel">Ziel</a></p>
     <h1>Resultate</h1>
-    <p class="klein">@r.Datum.ToString("dd.MM.yyyy") · @r.Strecke · @Uebersicht.StartartText(r.Startart)
-        @(r.Startart == Startart.Handicap ? " · Rangierung nach Zieleinlauf" : " · Fahrzeit auf Sekunden abgerundet")</p>
+    <p class="klein">@string.Join(" · ", new[]
+        {
+            r.Datum.ToString("dd.MM.yyyy"),
+            r.Strecke,
+            Uebersicht.StartartText(r.Startart),
+            r.Startart == Startart.Handicap ? "Rangierung nach Zieleinlauf" : "Fahrzeit auf Sekunden abgerundet"
+        }.Where(t => !string.IsNullOrWhiteSpace(t)))</p>
 
     <table class="tabelle resultate">
         <thead><tr><th>Rang</th><th>Nr</th><th>Name</th><th>Start</th><th>Ziel</th><th>Zeit</th></tr></thead>

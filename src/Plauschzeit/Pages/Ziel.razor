@@ -36,7 +36,7 @@ else
                        value="@z.Nr" @onchange="e => NrSetzen(z, e.Value?.ToString())" />
                 <span class="name">
                     @(z.Nr.HasValue ? NameVon(z.Nr.Value) : "")
-                    @if (z.Nr.HasValue && FahrzeitText(z) is { } fz) { <strong> @fz</strong> }
+                    @if (z.Nr.HasValue && FahrzeitText(z) is { } fz) { <strong class="fahrzeit">@fz</strong> }
                     @if (warnung is not null) { <em> @warnung</em> }
                 </span>
                 <button class="btn klein gefahr" @onclick="() => Loeschen(z)">✕</button>

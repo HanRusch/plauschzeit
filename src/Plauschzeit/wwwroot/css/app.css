@@ -214,6 +214,7 @@ input.suche { width: 100%; margin-bottom: 8px; }
 .einlaeufe li.warnung { border-color: var(--rot); }
 .einlaeufe .zeit { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 84px; }
 .einlaeufe .name { flex: 1; font-size: .9rem; }
+.einlaeufe .name .fahrzeit { display: block; }
 .einlaeufe .name em { color: var(--rot); font-style: normal; font-size: .8rem; }
 
 .laden { padding: 40px; text-align: center; color: var(--grau); font-family: sans-serif; }
