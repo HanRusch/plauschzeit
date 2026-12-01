@@ -1,0 +1,120 @@
+@page "/fahrer"
+@inject DatenSpeicher Speicher
+@inject IJSRuntime JS
+
+<h1>Fahrer</h1>
+
+<input class="suche" placeholder="Suchen (Nr oder Name)" @bind="suche" @bind:event="oninput" />
+
+<label class="schalter"><input type="checkbox" @bind="nurAktive" /> nur aktive</label>
+
+<table class="tabelle">
+    <thead><tr><th>Nr</th><th>Vorname</th><th>Nachname</th><th>Aktiv</th><th></th></tr></thead>
+    <tbody>
+        @foreach (var f in Gefiltert())
+        {
+            <tr>
+                <td>@f.Nr</td>
+                <td><input @bind="f.Vorname" @bind:after="Speicher.SpeichernAsync" /></td>
+                <td><input @bind="f.Nachname" @bind:after="Speicher.SpeichernAsync" /></td>
+                <td><input type="checkbox" @bind="f.Aktiv" @bind:after="Speicher.SpeichernAsync" /></td>
+                <td><button class="btn klein gefahr" @onclick="() => Loeschen(f)">✕</button></td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<section class="karte">
+    <h2>Fahrer hinzufügen</h2>
+    <div class="reihe">
+        <input type="number" inputmode="numeric" placeholder="Nr" @bind="neuNr" class="nr" />
+        <input placeholder="Vorname" @bind="neuVorname" />
+        <input placeholder="Nachname" @bind="neuNachname" />
+        <button class="btn primaer" @onclick="Hinzufuegen">Hinzufügen</button>
+    </div>
+</section>
+
+<section class="karte">
+    <h2>Liste importieren</h2>
+    <p class="klein">Eine Zeile pro Fahrer: <code>Nr;Vorname;Nachname;Status</code> (Status optional, «Inaktiv» wird erkannt). Aus Excel kopierte Zeilen gehen auch. Bestehende Nummern werden aktualisiert.</p>
+    <textarea rows="6" @bind="importText" placeholder="17801;Hans;Muster;Aktiv"></textarea>
+    <div class="reihe">
+        <button class="btn primaer" @onclick="Importieren">Importieren</button>
+        <label class="btn">
+            CSV-Datei wählen
+            <InputFile OnChange="DateiGewaehlt" accept=".csv,.txt" class="versteckt" />
+        </label>
+    </div>
+</section>
+
+@if (meldung is not null)
+{
+    <p class="meldung">@meldung</p>
+}
+
+@code {
+    private string suche = "";
+    private bool nurAktive;
+    private int? neuNr;
+    private string neuVorname = "";
+    private string neuNachname = "";
+    private string importText = "";
+    private string? meldung;
+
+    private IEnumerable<Fahrer> Gefiltert() => Speicher.Daten.Fahrer
+        .Where(f => !nurAktive || f.Aktiv)
+        .Where(f => string.IsNullOrWhiteSpace(suche)
+                    || f.Nr.ToString().Contains(suche.Trim())
+                    || f.Name.Contains(suche.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderBy(f => f.Nr)
+        .ToList();
+
+    private async Task Hinzufuegen()
+    {
+        if (neuNr is null) { meldung = "Bitte eine Nummer eingeben."; return; }
+        if (Speicher.Daten.Fahrer.Any(f => f.Nr == neuNr)) { meldung = $"Nr {neuNr} gibt es schon."; return; }
+        Speicher.Daten.Fahrer.Add(new Fahrer { Nr = neuNr.Value, Vorname = neuVorname.Trim(), Nachname = neuNachname.Trim() });
+        await Speicher.SpeichernAsync();
+        meldung = null;
+        neuNr = null; neuVorname = ""; neuNachname = "";
+    }
+
+    private async Task Loeschen(Fahrer f)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"{f.Nr} {f.Name} löschen?")) return;
+        Speicher.Daten.Fahrer.Remove(f);
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task DateiGewaehlt(InputFileChangeEventArgs e)
+    {
+        using var stream = e.File.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
+        using var reader = new StreamReader(stream);
+        importText = await reader.ReadToEndAsync();
+    }
+
+    private async Task Importieren()
+    {
+        var (liste, fehler) = Csv.LeseFahrer(importText);
+        int neu = 0, aktualisiert = 0;
+        foreach (var f in liste)
+        {
+            var vorhanden = Speicher.Daten.Fahrer.FirstOrDefault(x => x.Nr == f.Nr);
+            if (vorhanden is null)
+            {
+                Speicher.Daten.Fahrer.Add(f);
+                neu++;
+            }
+            else
+            {
+                vorhanden.Vorname = f.Vorname;
+                vorhanden.Nachname = f.Nachname;
+                vorhanden.Aktiv = f.Aktiv;
+                aktualisiert++;
+            }
+        }
+        await Speicher.SpeichernAsync();
+        meldung = $"{neu} neu, {aktualisiert} aktualisiert." + (fehler.Count > 0 ? " Probleme: " + string.Join("; ", fehler) : "");
+        if (fehler.Count == 0) importText = "";
+    }
+}

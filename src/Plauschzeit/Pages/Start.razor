@@ -1,0 +1,206 @@
+@page "/rennen/{Id:guid}/start"
+@implements IDisposable
+@inject DatenSpeicher Speicher
+@inject IJSRuntime JS
+
+@if (r is null)
+{
+    <p>Rennen nicht gefunden. <a href="">Zurück</a></p>
+}
+else
+{
+    <p class="zurueck"><a href="rennen/@r.Id">← @r.Name</a></p>
+
+    <div class="uhr">@jetzt.ToString("HH:mm:ss")</div>
+
+    @if (naechster is { } n)
+    {
+        var rest = n.Start - jetzt;
+        <div class="naechster @(rest.TotalSeconds <= 10 ? "bald" : "") @(rest.TotalSeconds <= 0 ? "los" : "")">
+            @if (rest.TotalSeconds <= 0)
+            {
+                <div class="countdown">LOS!</div>
+            }
+            else
+            {
+                <div class="countdown">@Countdown(rest)</div>
+            }
+            <div class="wer">Nr @n.Eintrag.Nr · @NameVon(n.Eintrag.Nr)</div>
+            <div class="klein">Start @n.Start.ToString("HH:mm:ss")</div>
+            <div class="reihe">
+                <button class="btn" @onclick="() => Verschoben(n.Eintrag)">Startet später …</button>
+                <button class="btn gefahr" @onclick="() => NichtGestartet(n.Eintrag)">Nicht gestartet</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="naechster"><div class="countdown">–</div><div class="wer">Alle gestartet</div></div>
+    }
+
+    <label class="schalter"><input type="checkbox" @bind="ton" /> Piepton (10, 5–1 Sek. vor Start)</label>
+
+    <h2>Startreihenfolge</h2>
+    <table class="tabelle">
+        <thead><tr><th>Start</th><th>Nr</th><th>Name</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var e in liste)
+            {
+                <tr class="@(e.Eintrag.NichtGestartet ? "durchgestrichen" : e.Start < jetzt ? "vorbei" : "")">
+                    <td>@e.Start.ToString("HH:mm:ss")@(e.Eintrag.StartzeitKorrigiert.HasValue ? " *" : "")</td>
+                    <td>@e.Eintrag.Nr</td>
+                    <td>@NameVon(e.Eintrag.Nr)</td>
+                    <td><button class="btn klein" @onclick="() => Verschoben(e.Eintrag)">Zeit …</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (verschobenFuer is not null)
+    {
+        <div class="dialog">
+            <h2>Nr @verschobenFuer.Nr · @NameVon(verschobenFuer.Nr)</h2>
+            <p>Tatsächliche Startzeit:</p>
+            <input type="time" step="1" @bind="verschobenZeit" />
+            <div class="reihe">
+                <button class="btn" @onclick="JetztEintragen">Jetzt</button>
+                <button class="btn primaer" @onclick="VerschiebungSpeichern">Speichern</button>
+                <button class="btn" @onclick="() => verschobenFuer = null">Abbrechen</button>
+            </div>
+            @if (verschobenFuer.StartzeitKorrigiert.HasValue)
+            {
+                <button class="btn klein" @onclick="KorrekturEntfernen">Korrektur entfernen</button>
+            }
+        </div>
+    }
+
+    <section class="karte">
+        <h2>Korrekturen ans Ziel melden</h2>
+        <p class="klein">Das Ziel-Natel kennt nur die geplanten Startzeiten. Verschobene oder ausgefallene Starts hier teilen und im Ziel unter «Startliste» nachtragen.</p>
+        <button class="btn" @onclick="KorrekturenTeilen">Korrekturen teilen (@AnzahlKorrekturen)</button>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private record StartInfo(StartEintrag Eintrag, DateTime Start);
+
+    private Rennen? r;
+    private Dictionary<int, Fahrer> fahrer = new();
+    private List<StartInfo> liste = new();
+    private StartInfo? naechster;
+    private DateTime jetzt = DateTime.Now;
+    private Timer? timer;
+    private bool ton = true;
+    private int letzterPiep = int.MinValue;
+    private StartEintrag? verschobenFuer;
+    private TimeOnly verschobenZeit;
+
+    private int AnzahlKorrekturen => r?.Starter.Count(s => s.NichtGestartet || s.StartzeitKorrigiert.HasValue) ?? 0;
+
+    protected override void OnParametersSet()
+    {
+        r = Speicher.FindeRennen(Id);
+        fahrer = Speicher.FahrerNachNr();
+        Berechnen();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("pz.wachHalten");
+            timer = new Timer(_ => InvokeAsync(Tick), null, 0, 200);
+        }
+    }
+
+    private async Task Tick()
+    {
+        jetzt = DateTime.Now;
+        Berechnen();
+        if (ton && naechster is not null)
+        {
+            var rest = (int)Math.Ceiling((naechster.Start - jetzt).TotalSeconds);
+            if (rest != letzterPiep && (rest == 10 || (rest >= 1 && rest <= 5) || rest == 0))
+            {
+                letzterPiep = rest;
+                await JS.InvokeVoidAsync("pz.piep", rest == 0 ? 1320 : 880, rest == 0 ? 600 : 120);
+            }
+        }
+        StateHasChanged();
+    }
+
+    private void Berechnen()
+    {
+        if (r is null) return;
+        liste = r.Starter
+            .Select((s, i) => new StartInfo(s, Zeitberechnung.StartzeitAlsDatum(r, i)))
+            .OrderBy(x => x.Start)
+            .ToList();
+        // "LOS" bleibt 3 Sekunden stehen
+        naechster = liste.FirstOrDefault(x => !x.Eintrag.NichtGestartet && x.Start > jetzt.AddSeconds(-3));
+    }
+
+    private static string Countdown(TimeSpan t)
+    {
+        var sek = (int)Math.Ceiling(t.TotalSeconds);
+        return sek >= 60 ? $"{sek / 60}:{sek % 60:00}" : sek.ToString();
+    }
+
+    private string NameVon(int nr) => fahrer.TryGetValue(nr, out var f) ? f.Name : "(unbekannt)";
+
+    private void Verschoben(StartEintrag s)
+    {
+        verschobenFuer = s;
+        var n = DateTime.Now;
+        verschobenZeit = s.StartzeitKorrigiert ?? new TimeOnly(n.Hour, n.Minute, n.Second);
+    }
+
+    private void JetztEintragen()
+    {
+        var n = DateTime.Now;
+        verschobenZeit = new TimeOnly(n.Hour, n.Minute, n.Second);
+    }
+
+    private async Task VerschiebungSpeichern()
+    {
+        if (verschobenFuer is null) return;
+        verschobenFuer.StartzeitKorrigiert = verschobenZeit;
+        verschobenFuer.NichtGestartet = false;
+        verschobenFuer = null;
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task KorrekturEntfernen()
+    {
+        if (verschobenFuer is null) return;
+        verschobenFuer.StartzeitKorrigiert = null;
+        verschobenFuer = null;
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task NichtGestartet(StartEintrag s)
+    {
+        s.NichtGestartet = true;
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task KorrekturenTeilen()
+    {
+        if (r is null) return;
+        var zeilen = r.Starter
+            .Where(s => s.NichtGestartet || s.StartzeitKorrigiert.HasValue)
+            .Select(s => s.NichtGestartet
+                ? $"Nr {s.Nr} {NameVon(s.Nr)}: nicht gestartet"
+                : $"Nr {s.Nr} {NameVon(s.Nr)}: Start {s.StartzeitKorrigiert:HH:mm:ss}");
+        var text = $"Startkorrekturen {r.Name} {r.Datum:dd.MM.yyyy}\n" + string.Join("\n", zeilen);
+        await JS.InvokeVoidAsync("pz.teilenText", text);
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+        _ = JS.InvokeVoidAsync("pz.wachFreigeben");
+    }
+}

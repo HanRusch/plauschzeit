@@ -1,0 +1,69 @@
+@page "/rennen/{Id:guid}/resultate"
+@inject DatenSpeicher Speicher
+@inject IJSRuntime JS
+
+@if (r is null)
+{
+    <p>Rennen nicht gefunden. <a href="">Zurück</a></p>
+}
+else
+{
+    <p class="zurueck"><a href="rennen/@r.Id">← @r.Name</a> · <a href="rennen/@r.Id/ziel">Ziel</a></p>
+    <h1>Resultate</h1>
+    <p class="klein">@r.Datum.ToString("dd.MM.yyyy") · @r.Strecke · @Uebersicht.StartartText(r.Startart)
+        @(r.Startart == Startart.Handicap ? " · Rangierung nach Zieleinlauf" : " · Fahrzeit auf Sekunden abgerundet")</p>
+
+    <table class="tabelle resultate">
+        <thead><tr><th>Rang</th><th>Nr</th><th>Name</th><th>Start</th><th>Ziel</th><th>Zeit</th></tr></thead>
+        <tbody>
+            @foreach (var z in zeilen)
+            {
+                <tr class="@(z.Rang is null ? "ohne-rang" : "")">
+                    <td>@z.Rang</td>
+                    <td>@z.Nr</td>
+                    <td>@z.Name @if (z.Hinweis is not null) { <em class="hinweis">@z.Hinweis</em> }</td>
+                    <td>@(z.Startzeit == default ? "" : z.Startzeit.ToString("HH:mm:ss"))</td>
+                    <td>@(z.Zielzeit?.ToString("HH:mm:ss"))</td>
+                    <td><strong>@Zeitberechnung.FormatDauer(z.Fahrzeit)</strong></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="reihe">
+        <button class="btn primaer" @onclick="CsvExport">CSV exportieren</button>
+        <button class="btn" @onclick="TextTeilen">Als Text teilen</button>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Rennen? r;
+    private List<ResultatZeile> zeilen = new();
+
+    protected override void OnParametersSet()
+    {
+        r = Speicher.FindeRennen(Id);
+        if (r is not null)
+        {
+            zeilen = Zeitberechnung.Resultate(r, Speicher.FahrerNachNr());
+        }
+    }
+
+    private async Task CsvExport()
+    {
+        if (r is null) return;
+        var name = $"resultate-{r.Datum:yyyy-MM-dd}.csv";
+        await JS.InvokeVoidAsync("pz.teilenOderDownload", name, Csv.SchreibeResultate(r, zeilen), "text/csv");
+    }
+
+    private async Task TextTeilen()
+    {
+        if (r is null) return;
+        var text = $"{r.Name} {r.Datum:dd.MM.yyyy} – {r.Strecke}\n" + string.Join("\n",
+            zeilen.Where(z => z.Rang.HasValue)
+                  .Select(z => $"{z.Rang}. {z.Name} ({z.Nr}) {Zeitberechnung.FormatDauer(z.Fahrzeit)}"));
+        await JS.InvokeVoidAsync("pz.teilenText", text);
+    }
+}

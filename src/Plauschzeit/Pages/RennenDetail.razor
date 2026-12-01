@@ -1,0 +1,229 @@
+@page "/rennen/{Id:guid}"
+@inject DatenSpeicher Speicher
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@if (r is null)
+{
+    <p>Rennen nicht gefunden. <a href="">Zurück</a></p>
+}
+else
+{
+    <h1>@r.Name</h1>
+
+    <nav class="aktionen">
+        <a class="btn gross" href="rennen/@r.Id/start">🚦 Start</a>
+        <a class="btn gross primaer" href="rennen/@r.Id/ziel">🏁 Ziel</a>
+        <a class="btn gross" href="rennen/@r.Id/resultate">🏆 Resultate</a>
+    </nav>
+
+    <section class="karte">
+        <h2>Einstellungen</h2>
+        <div class="formular">
+            <label>Name <input @bind="r.Name" @bind:after="Speicher.SpeichernAsync" /></label>
+            <label>Datum <input type="date" @bind="r.Datum" @bind:after="Speicher.SpeichernAsync" /></label>
+            <label>Strecke <input @bind="r.Strecke" @bind:after="Speicher.SpeichernAsync" placeholder="z. B. Appenzell – Wasserauen" /></label>
+            <label>Startart
+                <select @bind="r.Startart" @bind:after="Speicher.SpeichernAsync">
+                    <option value="@Startart.Einzelstart">Einzelstart (feste Abstände)</option>
+                    <option value="@Startart.Massenstart">Massenstart</option>
+                    <option value="@Startart.Handicap">Handicap</option>
+                </select>
+            </label>
+            <label>@(r.Startart == Startart.Einzelstart ? "Erster Start" : "Startzeit")
+                <input type="time" step="1" @bind="r.ErsteStartzeit" @bind:after="Speicher.SpeichernAsync" />
+            </label>
+            @if (r.Startart == Startart.Einzelstart)
+            {
+                <label>Abstand
+                    <select @bind="r.IntervallSekunden" @bind:after="Speicher.SpeichernAsync">
+                        <option value="30">30 Sekunden</option>
+                        <option value="60">1 Minute</option>
+                        <option value="90">1½ Minuten</option>
+                        <option value="120">2 Minuten</option>
+                    </select>
+                </label>
+            }
+        </div>
+        @if (r.Startart == Startart.Handicap)
+        {
+            <p class="klein">Handicap: Pro Fahrer den Startversatz nach der Startzeit eintragen (z. B. <code>2:30</code>). Der Langsamste hat 0:00.</p>
+        }
+    </section>
+
+    <section class="karte">
+        <h2>Startliste (@r.Starter.Count)</h2>
+
+        <div class="reihe">
+            <input type="number" inputmode="numeric" placeholder="Nr" @bind="neueNr" @onkeyup="NrTaste" class="nr" />
+            <button class="btn primaer" @onclick="StarterHinzufuegen">Hinzufügen</button>
+            <button class="btn" @onclick="() => auswahlOffen = !auswahlOffen">Aus Fahrerliste …</button>
+        </div>
+        @if (fehler is not null) { <p class="meldung">@fehler</p> }
+
+        @if (auswahlOffen)
+        {
+            <div class="auswahl">
+                <input class="suche" placeholder="Suchen" @bind="suche" @bind:event="oninput" />
+                @foreach (var f in Speicher.Daten.Fahrer.Where(f => f.Aktiv && r.Starter.All(s => s.Nr != f.Nr))
+                    .Where(f => string.IsNullOrWhiteSpace(suche) || f.Nr.ToString().Contains(suche) || f.Name.Contains(suche, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => f.Nachname))
+                {
+                    <button class="chip" @onclick="() => Hinzufuegen(f.Nr)">@f.Nr @f.Name</button>
+                }
+            </div>
+        }
+
+        <table class="tabelle">
+            <thead>
+                <tr>
+                    <th>#</th><th>Nr</th><th>Name</th>
+                    @if (r.Startart == Startart.Handicap) { <th>Versatz</th> }
+                    <th>Start</th><th>Korrektur</th><th>DNS</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < r.Starter.Count; i++)
+                {
+                    var index = i;
+                    var s = r.Starter[i];
+                    <tr class="@(s.NichtGestartet ? "durchgestrichen" : "")">
+                        <td>@(i + 1)</td>
+                        <td>@s.Nr</td>
+                        <td>@NameVon(s.Nr)</td>
+                        @if (r.Startart == Startart.Handicap)
+                        {
+                            <td><input class="kurz" value="@Zeitberechnung.FormatDauer(TimeSpan.FromSeconds(s.HandicapSekunden))"
+                                       @onchange="e => VersatzSetzen(s, e.Value?.ToString())" /></td>
+                        }
+                        <td>@Zeitberechnung.GeplanteStartzeit(r, index).ToString("HH:mm:ss")</td>
+                        <td>
+                            <input type="time" step="1" value="@(s.StartzeitKorrigiert?.ToString("HH:mm:ss"))"
+                                   @onchange="e => KorrekturSetzen(s, e.Value?.ToString())" />
+                        </td>
+                        <td><input type="checkbox" @bind="s.NichtGestartet" @bind:after="Speicher.SpeichernAsync" /></td>
+                        <td class="knoepfe">
+                            <button class="btn klein" disabled="@(index == 0)" @onclick="() => Verschieben(index, -1)">↑</button>
+                            <button class="btn klein" disabled="@(index == r.Starter.Count - 1)" @onclick="() => Verschieben(index, 1)">↓</button>
+                            <button class="btn klein gefahr" @onclick="() => Entfernen(index)">✕</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="klein">«Korrektur» nur ausfüllen, wenn ein Fahrer nicht zur geplanten Zeit gestartet ist. DNS = nicht gestartet (der Startplatz bleibt leer).</p>
+        @if (r.Startart == Startart.Handicap && r.Starter.Count > 1)
+        {
+            <button class="btn" @onclick="NachVersatzSortieren">Nach Versatz sortieren</button>
+        }
+    </section>
+
+    <section class="karte">
+        <h2>Auf anderes Natel übertragen</h2>
+        <p class="klein">Teilt das Rennen mit Startliste als Datei (z. B. per WhatsApp). Auf dem anderen Natel unter «Rennen» → «Rennen von anderem Gerät übernehmen» einlesen.</p>
+        <button class="btn" @onclick="Teilen">Rennen teilen</button>
+    </section>
+
+    <section class="karte">
+        <button class="btn gefahr" @onclick="RennenLoeschen">Rennen löschen</button>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Rennen? r;
+    private Dictionary<int, Fahrer> fahrer = new();
+    private int? neueNr;
+    private bool auswahlOffen;
+    private string suche = "";
+    private string? fehler;
+
+    protected override void OnParametersSet()
+    {
+        r = Speicher.FindeRennen(Id);
+        fahrer = Speicher.FahrerNachNr();
+    }
+
+    private string NameVon(int nr) => fahrer.TryGetValue(nr, out var f) ? f.Name : "(unbekannt)";
+
+    private async Task NrTaste(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await StarterHinzufuegen();
+    }
+
+    private async Task StarterHinzufuegen()
+    {
+        if (neueNr is null) return;
+        await Hinzufuegen(neueNr.Value);
+        neueNr = null;
+    }
+
+    private async Task Hinzufuegen(int nr)
+    {
+        if (r is null) return;
+        if (r.Starter.Any(s => s.Nr == nr)) { fehler = $"Nr {nr} ist schon in der Startliste."; return; }
+        fehler = fahrer.ContainsKey(nr) ? null : $"Hinweis: Nr {nr} ist nicht in der Fahrerliste.";
+        r.Starter.Add(new StartEintrag { Nr = nr });
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task Verschieben(int index, int richtung)
+    {
+        if (r is null) return;
+        var ziel = index + richtung;
+        if (ziel < 0 || ziel >= r.Starter.Count) return;
+        (r.Starter[index], r.Starter[ziel]) = (r.Starter[ziel], r.Starter[index]);
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task Entfernen(int index)
+    {
+        if (r is null) return;
+        r.Starter.RemoveAt(index);
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task VersatzSetzen(StartEintrag s, string? text)
+    {
+        if (Zeitberechnung.TryParseSekunden(text, out var sek))
+        {
+            s.HandicapSekunden = sek;
+            fehler = null;
+            await Speicher.SpeichernAsync();
+        }
+        else
+        {
+            fehler = $"«{text}» ist kein gültiger Versatz (Format m:ss).";
+        }
+    }
+
+    private async Task KorrekturSetzen(StartEintrag s, string? text)
+    {
+        s.StartzeitKorrigiert = TimeOnly.TryParse(text, out var t) ? t : null;
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task NachVersatzSortieren()
+    {
+        if (r is null) return;
+        r.Starter = r.Starter.OrderBy(s => s.HandicapSekunden).ToList();
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task Teilen()
+    {
+        if (r is null) return;
+        var name = $"rennen-{r.Datum:yyyy-MM-dd}.json";
+        await JS.InvokeVoidAsync("pz.teilenOderDownload", name, Speicher.ExportiereRennen(r), "application/json");
+    }
+
+    private async Task RennenLoeschen()
+    {
+        if (r is null) return;
+        if (!await JS.InvokeAsync<bool>("confirm", "Rennen mit allen Zeiten löschen?")) return;
+        Speicher.Daten.Rennen.Remove(r);
+        await Speicher.SpeichernAsync();
+        Nav.NavigateTo("");
+    }
+}

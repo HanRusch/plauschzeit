@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+@inject DatenSpeicher Speicher
+
+<header class="kopf">
+    <a href="" class="logo">⏱ Plauschzeit</a>
+    <nav>
+        <NavLink href="" Match="NavLinkMatch.All">Rennen</NavLink>
+        <NavLink href="fahrer">Fahrer</NavLink>
+    </nav>
+</header>
+
+<main>
+    @if (bereit)
+    {
+        @Body
+    }
+    else
+    {
+        <p>Lade Daten …</p>
+    }
+</main>
+
+@code {
+    private bool bereit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Speicher.LadenAsync();
+        bereit = true;
+    }
+}

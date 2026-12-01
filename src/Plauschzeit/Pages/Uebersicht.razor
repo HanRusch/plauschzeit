@@ -1,0 +1,109 @@
+@page "/"
+@inject DatenSpeicher Speicher
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<h1>Rennen</h1>
+
+<button class="btn primaer gross" @onclick="NeuesRennen">+ Neues Rennen</button>
+
+@if (Speicher.Daten.Rennen.Count == 0)
+{
+    <p class="leer">Noch keine Rennen erfasst.</p>
+}
+else
+{
+    <ul class="liste">
+        @foreach (var r in Speicher.Daten.Rennen.OrderByDescending(r => r.Datum).ThenByDescending(r => r.ErsteStartzeit))
+        {
+            <li>
+                <a href="rennen/@r.Id" class="eintrag">
+                    <strong>@r.Datum.ToString("dd.MM.yyyy") · @r.Name</strong>
+                    <span>@r.Strecke · @StartartText(r.Startart) · @r.Starter.Count Starter · @r.Zieleinlaeufe.Count(z => z.Nr.HasValue) im Ziel</span>
+                </a>
+            </li>
+        }
+    </ul>
+}
+
+<section class="karte">
+    <h2>Rennen von anderem Gerät übernehmen</h2>
+    <p class="klein">Datei, die auf dem anderen Natel mit «Rennen teilen» erstellt wurde.</p>
+    <InputFile OnChange="RennenImportieren" accept=".json,application/json" />
+</section>
+
+<section class="karte">
+    <h2>Datensicherung</h2>
+    <p class="klein">Die Daten sind nur auf diesem Gerät gespeichert. Sichere sie regelmässig.</p>
+    <button class="btn" @onclick="AllesExportieren">Alles exportieren</button>
+    <label class="btn">
+        Sicherung einlesen
+        <InputFile OnChange="AllesImportieren" accept=".json,application/json" class="versteckt" />
+    </label>
+</section>
+
+@if (meldung is not null)
+{
+    <p class="meldung">@meldung</p>
+}
+
+@code {
+    private string? meldung;
+
+    public static string StartartText(Startart s) => s switch
+    {
+        Startart.Einzelstart => "Einzelstart",
+        Startart.Massenstart => "Massenstart",
+        Startart.Handicap => "Handicap",
+        _ => s.ToString()
+    };
+
+    private async Task NeuesRennen()
+    {
+        var r = new Rennen();
+        Speicher.Daten.Rennen.Add(r);
+        await Speicher.SpeichernAsync();
+        Nav.NavigateTo($"rennen/{r.Id}");
+    }
+
+    private async Task AllesExportieren()
+    {
+        var name = $"plauschzeit-sicherung-{DateTime.Now:yyyy-MM-dd-HHmm}.json";
+        await JS.InvokeVoidAsync("pz.download", name, Speicher.ExportiereAlles(), "application/json");
+    }
+
+    private async Task<string> LeseDatei(InputFileChangeEventArgs e)
+    {
+        using var stream = e.File.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync();
+    }
+
+    private async Task AllesImportieren(InputFileChangeEventArgs e)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Alle Daten auf diesem Gerät durch die Sicherung ersetzen?"))
+            return;
+        try
+        {
+            await Speicher.ImportiereAllesAsync(await LeseDatei(e));
+            meldung = "Sicherung eingelesen.";
+        }
+        catch (Exception ex)
+        {
+            meldung = "Fehler beim Einlesen: " + ex.Message;
+        }
+    }
+
+    private async Task RennenImportieren(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var n = await Speicher.ImportiereRennenAsync(await LeseDatei(e));
+            meldung = $"{n} Rennen übernommen.";
+        }
+        catch (Exception ex)
+        {
+            meldung = "Fehler beim Einlesen: " + ex.Message;
+        }
+    }
+}

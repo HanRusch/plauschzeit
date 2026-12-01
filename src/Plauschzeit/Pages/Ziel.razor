@@ -1,0 +1,137 @@
+@page "/rennen/{Id:guid}/ziel"
+@implements IDisposable
+@inject DatenSpeicher Speicher
+@inject IJSRuntime JS
+
+@if (r is null)
+{
+    <p>Rennen nicht gefunden. <a href="">Zurück</a></p>
+}
+else
+{
+    <p class="zurueck"><a href="rennen/@r.Id">← @r.Name</a> · <a href="rennen/@r.Id/resultate">Resultate</a></p>
+
+    <div class="uhr klein-uhr">@jetzt.ToString("HH:mm:ss")</div>
+
+    <div class="reihe">
+        <input type="number" inputmode="numeric" placeholder="Nr (optional)" @bind="vorNr" @bind:event="oninput" class="nr gross-input" />
+        <span class="klein">Nr vorher eintippen oder nachher zuordnen</span>
+    </div>
+
+    <button class="zielknopf" @onpointerdown="Erfassen" @onpointerdown:preventDefault>
+        ZIEL
+        <span>@(vorNr.HasValue ? $"Nr {vorNr} · {NameVon(vorNr.Value)}" : "Zeit erfassen")</span>
+    </button>
+
+    <p class="klein">Unterwegs: @UnterwegsText()</p>
+
+    <h2>Zieleinläufe (@r.Zieleinlaeufe.Count)</h2>
+    <ul class="einlaeufe">
+        @foreach (var z in r.Zieleinlaeufe.OrderByDescending(z => z.Zeit))
+        {
+            var warnung = Warnung(z);
+            <li class="@(z.Nr is null ? "offen" : "") @(warnung is not null ? "warnung" : "")">
+                <span class="zeit">@z.Zeit.ToString("HH:mm:ss.f")</span>
+                <input type="number" inputmode="numeric" class="nr" placeholder="Nr"
+                       value="@z.Nr" @onchange="e => NrSetzen(z, e.Value?.ToString())" />
+                <span class="name">
+                    @(z.Nr.HasValue ? NameVon(z.Nr.Value) : "")
+                    @if (z.Nr.HasValue && FahrzeitText(z) is { } fz) { <strong> @fz</strong> }
+                    @if (warnung is not null) { <em> @warnung</em> }
+                </span>
+                <button class="btn klein gefahr" @onclick="() => Loeschen(z)">✕</button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Rennen? r;
+    private Dictionary<int, Fahrer> fahrer = new();
+    private int? vorNr;
+    private DateTime jetzt = DateTime.Now;
+    private Timer? timer;
+
+    protected override void OnParametersSet()
+    {
+        r = Speicher.FindeRennen(Id);
+        fahrer = Speicher.FahrerNachNr();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("pz.wachHalten");
+            timer = new Timer(_ => InvokeAsync(() => { jetzt = DateTime.Now; StateHasChanged(); }), null, 0, 500);
+        }
+    }
+
+    private async Task Erfassen()
+    {
+        // Zeit sofort nehmen, bevor irgendetwas anderes passiert
+        var zeit = DateTime.Now;
+        if (r is null) return;
+        r.Zieleinlaeufe.Add(new Zieleinlauf { Zeit = zeit, Nr = vorNr });
+        vorNr = null;
+        await JS.InvokeVoidAsync("pz.vibrieren", 80);
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task NrSetzen(Zieleinlauf z, string? text)
+    {
+        z.Nr = int.TryParse(text, out var nr) ? nr : null;
+        await Speicher.SpeichernAsync();
+    }
+
+    private async Task Loeschen(Zieleinlauf z)
+    {
+        if (r is null) return;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Zieleinlauf {z.Zeit:HH:mm:ss} löschen?")) return;
+        r.Zieleinlaeufe.Remove(z);
+        await Speicher.SpeichernAsync();
+    }
+
+    private string NameVon(int nr) => fahrer.TryGetValue(nr, out var f) ? f.Name : "(unbekannt)";
+
+    private int IndexVon(int nr) => r?.Starter.FindIndex(s => s.Nr == nr) ?? -1;
+
+    private string? FahrzeitText(Zieleinlauf z)
+    {
+        if (r is null || z.Nr is null) return null;
+        var i = IndexVon(z.Nr.Value);
+        if (i < 0) return null;
+        var start = Zeitberechnung.StartzeitAlsDatum(r, i);
+        return z.Zeit > start ? Zeitberechnung.FormatDauer(Zeitberechnung.Fahrzeit(start, z.Zeit)) : null;
+    }
+
+    private string? Warnung(Zieleinlauf z)
+    {
+        if (r is null || z.Nr is null) return null;
+        if (IndexVon(z.Nr.Value) < 0) return "nicht in Startliste";
+        if (r.Zieleinlaeufe.Count(x => x.Nr == z.Nr) > 1) return "doppelt";
+        var i = IndexVon(z.Nr.Value);
+        if (z.Zeit <= Zeitberechnung.StartzeitAlsDatum(r, i)) return "vor Startzeit";
+        return null;
+    }
+
+    private string UnterwegsText()
+    {
+        if (r is null) return "";
+        var imZiel = r.Zieleinlaeufe.Where(z => z.Nr.HasValue).Select(z => z.Nr!.Value).ToHashSet();
+        var unterwegs = r.Starter
+            .Select((s, i) => (s, start: Zeitberechnung.StartzeitAlsDatum(r, i)))
+            .Where(x => !x.s.NichtGestartet && x.start <= jetzt && !imZiel.Contains(x.s.Nr))
+            .Select(x => x.s.Nr.ToString())
+            .ToList();
+        return unterwegs.Count == 0 ? "niemand" : string.Join(", ", unterwegs);
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+        _ = JS.InvokeVoidAsync("pz.wachFreigeben");
+    }
+}
